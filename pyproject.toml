@@ -1,0 +1,22 @@
+[project]
+name = "torchrec-api"
+version = "0.1.0"
+description = "100% local PyTorch Two-Tower neural recommender and FAISS Top-K retrieval API on MovieLens 100K."
+requires-python = ">=3.11"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "data", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "B", "UP", "SIM"]
+ignore = ["B008"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["src", "data"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"

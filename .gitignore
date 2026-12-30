@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.db
+*.db-journal
+data/ml-100k/
+data/ml-100k.zip
+artifacts/
+.DS_Store

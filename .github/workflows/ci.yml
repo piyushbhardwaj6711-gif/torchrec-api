@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  lint-test-docker:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install CPU PyTorch and dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+
+      - name: Run Ruff lint
+        run: ruff check src data tests
+
+      - name: Run pytest suite (fast synthetic fixture)
+        run: pytest -v
+
+      - name: Build Docker image
+        run: docker build -t torchrec-api:ci .
+
+      - name: Smoke test GET /health inside container
+        run: |
+          docker run -d --name torchrec-smoke -p 8000:8000 torchrec-api:ci
+          trap "docker rm -f torchrec-smoke || true" EXIT
+          for i in $(seq 1 20); do
+            if curl -sf http://127.0.0.1:8000/health | tee /tmp/health.json; then
+              echo ""
+              grep -q '"db_ok":true' /tmp/health.json
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Container failed health check:"
+          docker logs torchrec-smoke
+          exit 1

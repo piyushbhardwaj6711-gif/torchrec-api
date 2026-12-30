@@ -1,0 +1,16 @@
+# PyTorch Two-Tower Neural Recommender & Top-K Retrieval API (zero LLM, zero API keys)
+numpy>=1.26.0,<3.0.0
+pandas>=2.2.0
+scikit-learn>=1.5.0
+faiss-cpu>=1.8.0
+
+# API & persistence
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+pydantic>=2.9.0,<3.0.0
+sqlalchemy>=2.0.35,<3.0.0
+httpx>=0.27.0
+
+# Testing & linting
+pytest>=8.3.0
+ruff>=0.6.0

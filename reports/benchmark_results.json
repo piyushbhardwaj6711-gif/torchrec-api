@@ -1,0 +1,55 @@
+{
+  "timestamp_utc": "2026-12-27T20:38:17.649887+00:00",
+  "dataset": {
+    "name": "MovieLens 100K",
+    "split": "chronological_per_user_leave_last_out",
+    "positive_rating_threshold": 4.0,
+    "num_users": 943,
+    "num_items": 1682,
+    "train_interactions": 53491,
+    "val_interactions": 942,
+    "test_interactions": 942,
+    "test_users_evaluated": 942
+  },
+  "top_k": 10,
+  "note": "With 1 held-out positive test item per user (leave-last-out), Recall@10 mathematically equals HitRate@10. All train+val seen items are masked.",
+  "models": [
+    {
+      "model": "Global Popularity",
+      "type": "baseline_popularity",
+      "recall_at_10": 0.0679,
+      "ndcg_at_10": 0.0349,
+      "hit_rate_at_10": 0.0679,
+      "mrr_at_10": 0.0249,
+      "catalog_coverage_at_10": 0.0571,
+      "p50_latency_ms": 0.033,
+      "p95_latency_ms": 0.091
+    },
+    {
+      "model": "TruncatedSVD (rank=64)",
+      "type": "baseline_svd",
+      "fit_seconds": 0.14,
+      "recall_at_10": 0.1115,
+      "ndcg_at_10": 0.0589,
+      "hit_rate_at_10": 0.1115,
+      "mrr_at_10": 0.0434,
+      "catalog_coverage_at_10": 0.3074,
+      "p50_latency_ms": 0.059,
+      "p95_latency_ms": 0.109
+    },
+    {
+      "model": "PyTorch Two-Tower (torch_export + FAISS, d=64)",
+      "type": "two_tower_faiss",
+      "export_format": "torch_export",
+      "train_seconds": 97.26,
+      "best_epoch": 9,
+      "recall_at_10": 0.1295,
+      "ndcg_at_10": 0.0661,
+      "hit_rate_at_10": 0.1295,
+      "mrr_at_10": 0.047,
+      "catalog_coverage_at_10": 0.5178,
+      "p50_latency_ms": 1.185,
+      "p95_latency_ms": 2.01
+    }
+  ]
+}
