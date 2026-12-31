@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>torchrec Studio — Local Two-Tower Neural Recommender</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="ambient ambient-gold" aria-hidden="true"></div>
+  <div class="ambient ambient-cyan" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none">
+            <rect x="4" y="5" width="7" height="22" rx="3" stroke="currentColor" stroke-width="2" />
+            <rect x="21" y="5" width="7" height="22" rx="3" stroke="#22D3EE" stroke-width="2" />
+            <path d="M11 11L21 16M11 21L21 16" stroke="#F5A623" stroke-width="2" stroke-linecap="round" />
+            <circle cx="21" cy="16" r="2.2" fill="#F5A623" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">torchrec <span class="brand-accent">Studio</span></div>
+          <div class="brand-sub">Two-Tower PyTorch · FAISS IndexFlatIP · MovieLens 100K</div>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div id="health-pill" class="health-pill">
+          <span class="pulse-dot"></span>
+          <span id="health-text">Connecting...</span>
+        </div>
+        <a class="docs-link" href="/docs" target="_blank" rel="noreferrer">OpenAPI Docs ↗</a>
+      </div>
+    </header>
+
+    <!-- Primary Navigation -->
+    <nav class="tab-bar" role="tablist" aria-label="Workspace Views">
+      <button class="tab-btn active" role="tab" aria-selected="true" data-tab="for-you">
+        <span class="tab-icon">✦</span> For You
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="similar">
+        <span class="tab-icon">◎</span> Similar Movies
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="cold-start">
+        <span class="tab-icon">❄</span> Cold-Start Lab
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="benchmarks">
+        <span class="tab-icon">▲</span> Benchmarks
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="activity">
+        <span class="tab-icon">≡</span> Live Activity
+      </button>
+    </nav>
+
+    <main class="main-content">
+      <!-- TAB 1: FOR YOU -->
+      <section id="tab-for-you" class="tab-panel active" role="tabpanel">
+        <div class="hero-card">
+          <div class="hero-copy">
+            <span class="eyebrow">REAL-TIME NEURAL RETRIEVAL</span>
+            <h1>Personalized Top-K picks in ~2 ms</h1>
+            <p>
+              Encodes a user vector through the trained PyTorch User Tower, searches
+              1,682 L2-normalized movie embeddings in FAISS, and filters every already-seen title live.
+            </p>
+          </div>
+          <div class="controls-panel">
+            <div class="control-row">
+              <label class="field">
+                <span>User ID (1–943)</span>
+                <input id="user-id-input" type="number" min="1" max="999999" value="1" />
+              </label>
+              <label class="field field-sm">
+                <span>Top K</span>
+                <select id="top-k-select">
+                  <option value="5">5</option>
+                  <option value="10" selected>10</option>
+                  <option value="20">20</option>
+                  <option value="30">30</option>
+                </select>
+              </label>
+              <button id="btn-fetch-recs" class="btn btn-primary">Recommend</button>
+              <button id="btn-random-user" class="btn btn-ghost" title="Pick a random user">Shuffle</button>
+            </div>
+            <div id="user-presets" class="chip-row"></div>
+          </div>
+        </div>
+
+        <div id="rec-telemetry" class="telemetry-strip">
+          <div class="tele-item">
+            <span class="tele-label">Strategy</span>
+            <span id="tele-strategy" class="badge badge-gold">—</span>
+          </div>
+          <div class="tele-item">
+            <span class="tele-label">Latency</span>
+            <span id="tele-latency" class="tele-val">—</span>
+          </div>
+          <div class="tele-item">
+            <span class="tele-label">Seen Filtered</span>
+            <span id="tele-filtered" class="tele-val">—</span>
+          </div>
+          <div class="tele-item tele-profile">
+            <span class="tele-label">Profile</span>
+            <span id="tele-profile" class="tele-val">—</span>
+          </div>
+        </div>
+
+        <details id="seen-history-drawer" class="history-drawer">
+          <summary>
+            <span>Previously seen favorites excluded from recommendations</span>
+            <span id="seen-count-badge" class="badge badge-muted">0</span>
+          </summary>
+          <div id="seen-history-chips" class="history-chips"></div>
+        </details>
+
+        <div id="recs-grid" class="movie-grid" aria-live="polite"></div>
+      </section>
+
+      <!-- TAB 2: SIMILAR MOVIES -->
+      <section id="tab-similar" class="tab-panel" role="tabpanel">
+        <div class="hero-card hero-compact">
+          <div class="hero-copy">
+            <span class="eyebrow">ITEM-TO-ITEM VECTOR SEARCH</span>
+            <h1>Explore the learned movie space</h1>
+            <p>
+              Search any MovieLens title to retrieve nearest neighbors directly from the
+              PyTorch Item Tower embeddings stored inside FAISS.
+            </p>
+          </div>
+          <div class="search-box-wrap">
+            <div class="search-row">
+              <div class="search-input-wrap">
+                <input
+                  id="movie-search-input"
+                  type="text"
+                  placeholder="Search movies (e.g. Star Wars, Toy Story, Pulp Fiction)..."
+                  autocomplete="off"
+                />
+                <div id="search-dropdown" class="search-dropdown hidden"></div>
+              </div>
+              <select id="similar-k-select" class="compact-select" aria-label="Similar count">
+                <option value="5">Top 5</option>
+                <option value="10" selected>Top 10</option>
+                <option value="15">Top 15</option>
+              </select>
+            </div>
+            <div id="iconic-movies" class="chip-row"></div>
+          </div>
+        </div>
+
+        <div id="anchor-movie-banner" class="anchor-banner hidden">
+          <div>
+            <span class="eyebrow">ANCHOR MOVIE</span>
+            <h2 id="anchor-title">—</h2>
+            <div id="anchor-meta" class="anchor-meta"></div>
+          </div>
+          <div class="anchor-stat">
+            <span class="tele-label">FAISS Query Time</span>
+            <span id="similar-latency" class="tele-val accent-cyan">—</span>
+          </div>
+        </div>
+
+        <div id="similar-grid" class="movie-grid"></div>
+      </section>
+
+      <!-- TAB 3: COLD-START LAB -->
+      <section id="tab-cold-start" class="tab-panel" role="tabpanel">
+        <div class="hero-card hero-compact">
+          <div class="hero-copy">
+            <span class="eyebrow">NEW USER FALLBACK</span>
+            <h1>Cold-Start Recommendation Lab</h1>
+            <p>
+              When an unseen User ID arrives with zero rating history, the service gracefully
+              falls back to genre-conditioned or global training popularity — never failing or hallucinating.
+            </p>
+          </div>
+          <div class="controls-panel">
+            <div class="control-row">
+              <label class="field">
+                <span>Unseen User ID</span>
+                <input id="cold-user-input" type="number" min="944" value="99999" />
+              </label>
+              <button id="btn-fetch-cold" class="btn btn-primary">Get Picks</button>
+              <button id="btn-clear-genres" class="btn btn-ghost">Clear Genres</button>
+            </div>
+            <div class="tele-label mt-8">Pick preferred genres (optional)</div>
+            <div id="genre-picker" class="genre-picker"></div>
+          </div>
+        </div>
+
+        <div class="telemetry-strip">
+          <div class="tele-item">
+            <span class="tele-label">Fallback Strategy</span>
+            <span id="cold-strategy" class="badge badge-cyan">—</span>
+          </div>
+          <div class="tele-item">
+            <span class="tele-label">Cold Start</span>
+            <span id="cold-flag" class="tele-val">Yes</span>
+          </div>
+          <div class="tele-item">
+            <span class="tele-label">Latency</span>
+            <span id="cold-latency" class="tele-val">—</span>
+          </div>
+          <div class="tele-item">
+            <span class="tele-label">Selected Genres</span>
+            <span id="cold-genres-readout" class="tele-val">None (global popularity)</span>
+          </div>
+        </div>
+
+        <div id="cold-grid" class="movie-grid"></div>
+      </section>
+
+      <!-- TAB 4: BENCHMARKS -->
+      <section id="tab-benchmarks" class="tab-panel" role="tabpanel">
+        <div class="section-header">
+          <div>
+            <span class="eyebrow">HELD-OUT CHRONOLOGICAL EVALUATION</span>
+            <h1>Model Benchmarks &amp; Training Curve</h1>
+            <p id="bench-subtitle" class="muted">Loading measured metrics from reports/...</p>
+          </div>
+        </div>
+
+        <div id="kpi-grid" class="kpi-grid"></div>
+
+        <div class="charts-grid">
+          <div class="chart-card">
+            <div class="chart-head">
+              <h3>3-Way Comparison (Full Catalog, k=10)</h3>
+              <span class="chart-note">Higher is better</span>
+            </div>
+            <div id="bench-chart" class="svg-chart-wrap"></div>
+          </div>
+
+          <div class="chart-card">
+            <div class="chart-head">
+              <h3>PyTorch Two-Tower Training Curve</h3>
+              <span class="chart-note">Best epoch marked ★</span>
+            </div>
+            <div id="curve-chart" class="svg-chart-wrap"></div>
+          </div>
+        </div>
+
+        <div class="table-card">
+          <h3>Full Evaluation Table</h3>
+          <div class="table-scroll">
+            <table id="bench-table">
+              <thead>
+                <tr>
+                  <th>Model</th>
+                  <th class="num">Recall@10</th>
+                  <th class="num">NDCG@10</th>
+                  <th class="num">HitRate@10</th>
+                  <th class="num">MRR@10</th>
+                  <th class="num">Coverage@10</th>
+                  <th class="num">p50 (ms)</th>
+                  <th class="num">p95 (ms)</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <p id="bench-note" class="table-footnote"></p>
+        </div>
+      </section>
+
+      <!-- TAB 5: LIVE ACTIVITY -->
+      <section id="tab-activity" class="tab-panel" role="tabpanel">
+        <div class="section-header row-between">
+          <div>
+            <span class="eyebrow">SQLITE AUDIT TRAIL</span>
+            <h1>Live Interactions &amp; Serving Logs</h1>
+            <p class="muted">
+              Every Like, Watched click, and recommendation batch persists in SQLite immediately.
+            </p>
+          </div>
+          <button id="btn-refresh-activity" class="btn btn-ghost">↻ Refresh</button>
+        </div>
+
+        <div class="activity-grid">
+          <div class="table-card">
+            <h3>Recent User Interactions (<code>POST /interact</code>)</h3>
+            <div class="table-scroll">
+              <table id="interactions-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>User</th>
+                    <th>Movie</th>
+                    <th>Event</th>
+                    <th class="num">Rating</th>
+                    <th>Time</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="table-card">
+            <h3>Recent Recommendation Batches (<code>GET /recommend</code>)</h3>
+            <div class="table-scroll">
+              <table id="rec-logs-table">
+                <thead>
+                  <tr>
+                    <th>User</th>
+                    <th>Strategy</th>
+                    <th class="num">K</th>
+                    <th class="num">Latency</th>
+                    <th>Time</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>100% local · Zero LLMs · Zero API keys · PyTorch + FAISS + FastAPI + SQLite</span>
+      <span id="footer-meta">Loading catalog info...</span>
+    </footer>
+  </div>
+
+  <div id="chart-tooltip" class="chart-tooltip hidden" role="status"></div>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

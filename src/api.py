@@ -2,26 +2,41 @@
 
 from __future__ import annotations
 
+import json
 from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 
 from src.config import Config, load_config
 from src.db import (
     Database,
     load_all_interactions,
+    load_recent_interactions,
+    load_recent_recommendation_logs,
     ping_and_count_interactions,
     record_recommendation_log,
 )
 from src.schemas import (
+    ActivityResponse,
+    CatalogMetaResponse,
     HealthResponse,
+    InteractionActivity,
     InteractRequest,
     InteractResponse,
+    ItemSearchResponse,
+    RecommendationActivity,
     RecommendResponse,
     SimilarItemsResponse,
+    UserProfileResponse,
 )
 from src.service import RecommenderService
+
+UI_DIR = Path(__file__).resolve().parent / "ui"
 
 
 def create_app(
@@ -37,7 +52,10 @@ def create_app(
         db = Database(app_cfg.database_url)
         db.create_tables()
 
-        rec_service = service or RecommenderService(app_cfg.artifacts_dir)
+        rec_service = service or RecommenderService(
+            app_cfg.artifacts_dir,
+            data_dir=app_cfg.data_dir,
+        )
         if not rec_service.model_loaded:
             rec_service.load()
         with db.SessionLocal() as session:
@@ -58,6 +76,15 @@ def create_app(
         ),
         lifespan=lifespan,
     )
+    if UI_DIR.exists():
+        app.mount("/static", StaticFiles(directory=str(UI_DIR)), name="static")
+
+    @app.get("/", include_in_schema=False)
+    def ui_home() -> FileResponse:
+        index_path = UI_DIR / "index.html"
+        if not index_path.exists():
+            raise HTTPException(status_code=404, detail="UI assets not found.")
+        return FileResponse(index_path)
 
     def get_db(request: Request):
         yield from request.app.state.db.session()
@@ -151,6 +178,76 @@ def create_app(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail=str(exc),
             ) from exc
+
+    @app.get("/catalog/meta", response_model=CatalogMetaResponse)
+    def catalog_meta(rec: RecommenderService = Depends(get_service)) -> CatalogMetaResponse:
+        return rec.get_catalog_meta()
+
+    @app.get("/items/search", response_model=ItemSearchResponse)
+    def items_search(
+        q: str = Query(default="", max_length=120),
+        limit: int = Query(default=12, ge=1, le=50),
+        rec: RecommenderService = Depends(get_service),
+    ) -> ItemSearchResponse:
+        return rec.search_items(q, limit=limit)
+
+    @app.get("/users/{user_id}", response_model=UserProfileResponse)
+    def user_profile(
+        user_id: int,
+        rec: RecommenderService = Depends(get_service),
+    ) -> UserProfileResponse:
+        return rec.get_user_profile(user_id)
+
+    @app.get("/reports")
+    def reports(request: Request) -> dict[str, Any]:
+        rep_dir = request.app.state.config.reports_dir
+        bench_path = rep_dir / "benchmark_results.json"
+        curve_path = rep_dir / "training_curve.json"
+        return {
+            "benchmark": (
+                json.loads(bench_path.read_text(encoding="utf-8")) if bench_path.exists() else None
+            ),
+            "training_curve": (
+                json.loads(curve_path.read_text(encoding="utf-8")) if curve_path.exists() else None
+            ),
+        }
+
+    @app.get("/activity", response_model=ActivityResponse)
+    def activity(
+        limit: int = Query(default=25, ge=1, le=100),
+        session: Session = Depends(get_db),
+        rec: RecommenderService = Depends(get_service),
+    ) -> ActivityResponse:
+        raw_interactions = load_recent_interactions(session, limit=limit)
+        raw_recs = load_recent_recommendation_logs(session, limit=limit)
+        interactions = [
+            InteractionActivity(
+                id=row.id,
+                user_id=row.user_id,
+                item_id=row.item_id,
+                item_title=str(
+                    rec.item_catalog.get(row.item_id, {}).get("title", f"Item #{row.item_id}")
+                ),
+                event_type=row.event_type,
+                rating=row.rating,
+                created_at=row.created_at.isoformat(),
+            )
+            for row in raw_interactions
+        ]
+        recommendations = [
+            RecommendationActivity(
+                id=row.id,
+                user_id=row.user_id,
+                k=row.k,
+                strategy=row.strategy,
+                cold_start=row.cold_start,
+                item_count=len(json.loads(row.item_ids_json or "[]")),
+                latency_ms=round(float(row.latency_ms), 3),
+                created_at=row.created_at.isoformat(),
+            )
+            for row in raw_recs
+        ]
+        return ActivityResponse(interactions=interactions, recommendations=recommendations)
 
     return app
 

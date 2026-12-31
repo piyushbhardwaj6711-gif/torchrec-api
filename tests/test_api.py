@@ -140,3 +140,40 @@ def test_all_endpoints_end_to_end(tmp_path: Path) -> None:
         with client.app.state.db.SessionLocal() as session:
             logs = session.scalars(select(RecommendationLog)).all()
             assert len(logs) == 4
+
+        # 7. Verify interactive web UI & helper endpoints
+        ui_res = client.get("/")
+        assert ui_res.status_code == 200
+        assert "torchrec" in ui_res.text
+
+        css_res = client.get("/static/styles.css")
+        assert css_res.status_code == 200
+
+        js_res = client.get("/static/app.js")
+        assert js_res.status_code == 200
+
+        meta_res = client.get("/catalog/meta")
+        assert meta_res.status_code == 200
+        mdata = meta_res.json()
+        assert mdata["total_users"] == 8
+        assert mdata["total_items"] == 12
+        assert "Action" in mdata["genre_names"]
+
+        search_res = client.get("/items/search?q=Space")
+        assert search_res.status_code == 200
+        assert search_res.json()["items"][0]["title"] == "Space Wars (1995)"
+
+        profile_res = client.get("/users/1")
+        assert profile_res.status_code == 200
+        assert profile_res.json()["known"] is True
+        assert profile_res.json()["seen_count"] >= 3
+
+        rep_res = client.get("/reports")
+        assert rep_res.status_code == 200
+        assert "benchmark" in rep_res.json()
+        assert "training_curve" in rep_res.json()
+
+        act_res = client.get("/activity")
+        assert act_res.status_code == 200
+        assert len(act_res.json()["interactions"]) == 1
+        assert len(act_res.json()["recommendations"]) == 4

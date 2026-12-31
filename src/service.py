@@ -16,20 +16,25 @@ from sqlalchemy.orm import Session
 from src.db import UserInteraction
 from src.model import load_exported_two_tower
 from src.schemas import (
+    CatalogItem,
+    CatalogMetaResponse,
     EventType,
     InteractResponse,
+    ItemSearchResponse,
     RecommendedItem,
     RecommendResponse,
     SimilarItem,
     SimilarItemsResponse,
+    UserProfileResponse,
 )
 
 
 class RecommenderService:
     """Thread-safe local inference service for Top-K & item-to-item retrieval."""
 
-    def __init__(self, artifacts_dir: Path) -> None:
+    def __init__(self, artifacts_dir: Path, data_dir: Path | None = None) -> None:
         self.artifacts_dir = artifacts_dir
+        self.data_dir = data_dir
         self.model_loaded = False
         self.faiss_ready = False
         self.export_format: str = ""
@@ -41,7 +46,9 @@ class RecommenderService:
         self.user2idx: dict[int, int] = {}
         self.item2idx: dict[int, int] = {}
         self.idx2item: list[int] = []
+        self.genre_names: list[str] = []
         self.item_catalog: dict[int, dict[str, Any]] = {}
+        self.user_demographics: dict[int, dict[str, Any]] = {}
         self.popular_item_indices: list[int] = []
         self.seen_by_user: dict[int, set[int]] = {}  # raw user_id -> set of raw item_ids
 
@@ -86,8 +93,10 @@ class RecommenderService:
         idx2user = [int(u) for u in meta["idx2user"]]
         self.item2idx = {int(k): int(v) for k, v in meta["item2idx"].items()}
         self.idx2item = [int(i) for i in meta["idx2item"]]
+        self.genre_names = [str(g) for g in meta.get("genre_names", []) if g != "unknown"]
         self.item_catalog = {int(k): v for k, v in meta["item_catalog"].items()}
         self.popular_item_indices = [int(i) for i in meta["popular_item_indices"]]
+        self._load_optional_user_demographics()
 
         # Seed seen-item filtering with strictly training-time interactions.
         self.seen_by_user = {}
@@ -97,6 +106,11 @@ class RecommenderService:
 
         self.model_loaded = True
         self.faiss_ready = self.faiss_index.ntotal == len(self.idx2item)
+        # Warm up AOT user tower once so the first live request hits steady-state latency.
+        if self.model_loaded and self.encode_user_fn is not None and self.user_features is not None:
+            with torch.no_grad():
+                u0 = torch.tensor([0], dtype=torch.long)
+                self.encode_user_fn(u0, torch.from_numpy(self.user_features[0:1]))
         return self.model_loaded and self.faiss_ready
 
     def sync_logged_interactions(self, pairs: list[tuple[int, int]]) -> None:
@@ -329,4 +343,108 @@ class RecommenderService:
             event_type=event_type,
             rating=rating,
             seen_items_for_user=len(user_seen),
+        )
+
+    def _load_optional_user_demographics(self) -> None:
+        """Read MovieLens u.user demographics if present for UI user cards."""
+        self.user_demographics = {}
+        if self.data_dir is None:
+            return
+        users_file = self.data_dir / "u.user"
+        if not users_file.exists():
+            return
+        try:
+            for line in users_file.read_text(encoding="latin-1").splitlines():
+                parts = line.strip().split("|")
+                if len(parts) >= 4:
+                    uid = int(parts[0])
+                    self.user_demographics[uid] = {
+                        "age": int(parts[1]),
+                        "gender": parts[2],
+                        "occupation": parts[3],
+                    }
+        except Exception:
+            self.user_demographics = {}
+
+    def _to_catalog_item(self, raw_item_id: int) -> CatalogItem:
+        info = self.item_catalog[raw_item_id]
+        return CatalogItem(
+            item_id=raw_item_id,
+            title=str(info["title"]),
+            genres=list(info["genres"]),
+            release_year=info.get("release_year"),
+        )
+
+    def get_catalog_meta(self) -> CatalogMetaResponse:
+        """Return genres, catalog counts, popular showcase movies, and sample user IDs."""
+        popular_items = [
+            self._to_catalog_item(self.idx2item[idx])
+            for idx in self.popular_item_indices[:12]
+        ]
+        all_users = sorted(self.user2idx.keys())
+        preset_candidates = [1, 42, 196, 276, 405, 655]
+        sample_users = [u for u in preset_candidates if u in self.user2idx]
+        if len(sample_users) < 4:
+            for u in all_users:
+                if u not in sample_users:
+                    sample_users.append(u)
+                if len(sample_users) >= 4:
+                    break
+        return CatalogMetaResponse(
+            genre_names=self.genre_names,
+            total_users=self.num_users,
+            total_items=self.num_items,
+            export_format=self.export_format,
+            popular_items=popular_items,
+            sample_users=sample_users,
+        )
+
+    def search_items(self, query: str, *, limit: int = 12) -> ItemSearchResponse:
+        """Search MovieLens catalog by title substring or exact numeric item ID."""
+        q = query.strip().lower()
+        matches: list[int] = []
+        if not q:
+            matches = [self.idx2item[idx] for idx in self.popular_item_indices[:limit]]
+        elif q.isdigit() and int(q) in self.item_catalog:
+            matches.append(int(q))
+
+        if q:
+            # Rank matches by popularity count so iconic titles appear first.
+            for idx in self.popular_item_indices:
+                raw_id = self.idx2item[idx]
+                if raw_id in matches:
+                    continue
+                title = str(self.item_catalog[raw_id]["title"]).lower()
+                if q in title:
+                    matches.append(raw_id)
+                    if len(matches) >= limit:
+                        break
+
+        items = [self._to_catalog_item(iid) for iid in matches[:limit]]
+        return ItemSearchResponse(query=query, total=len(items), items=items)
+
+    def get_user_profile(self, user_id: int) -> UserProfileResponse:
+        """Return optional user demographics and a sample of previously seen items."""
+        known = user_id in self.user2idx
+        demo = self.user_demographics.get(user_id, {})
+        seen_raw = self.seen_by_user.get(user_id, set())
+        seen_sorted = sorted(
+            seen_raw,
+            key=lambda iid: (
+                -float(self.item_train_counts[self.item2idx[iid]])
+                if self.item_train_counts is not None and iid in self.item2idx
+                else 0.0
+            ),
+        )
+        sample_seen = [
+            self._to_catalog_item(iid) for iid in seen_sorted[:8] if iid in self.item_catalog
+        ]
+        return UserProfileResponse(
+            user_id=user_id,
+            known=known,
+            age=demo.get("age"),
+            gender=demo.get("gender"),
+            occupation=demo.get("occupation"),
+            seen_count=len(seen_raw),
+            sample_seen=sample_seen,
         )

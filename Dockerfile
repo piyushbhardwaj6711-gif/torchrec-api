@@ -15,6 +15,7 @@ RUN pip install -r requirements.txt
 
 COPY src ./src
 COPY data ./data
+COPY reports ./reports
 COPY pyproject.toml ./
 
 RUN mkdir -p /app/artifacts /app/reports

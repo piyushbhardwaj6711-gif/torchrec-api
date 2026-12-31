@@ -129,3 +129,15 @@ def record_recommendation_log(
         )
     )
     session.commit()
+
+
+def load_recent_interactions(session: Session, limit: int = 25) -> list[UserInteraction]:
+    """Return newest UserInteraction rows."""
+    stmt = select(UserInteraction).order_by(UserInteraction.id.desc()).limit(limit)
+    return list(session.scalars(stmt).all())
+
+
+def load_recent_recommendation_logs(session: Session, limit: int = 25) -> list[RecommendationLog]:
+    """Return newest RecommendationLog rows."""
+    stmt = select(RecommendationLog).order_by(RecommendationLog.id.desc()).limit(limit)
+    return list(session.scalars(stmt).all())

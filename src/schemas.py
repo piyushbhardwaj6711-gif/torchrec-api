@@ -83,3 +83,75 @@ class SimilarItemsResponse(BaseModel):
     k: int = Field(ge=1)
     latency_ms: float = Field(ge=0.0)
     items: list[SimilarItem]
+
+
+class CatalogItem(BaseModel):
+    """Movie catalog summary used by search and featured UI rails."""
+
+    item_id: int
+    title: str
+    genres: list[str]
+    release_year: int | None = None
+
+
+class CatalogMetaResponse(BaseModel):
+    """Metadata used to power the interactive web UI."""
+
+    genre_names: list[str]
+    total_users: int = Field(ge=0)
+    total_items: int = Field(ge=0)
+    export_format: str = ""
+    popular_items: list[CatalogItem]
+    sample_users: list[int]
+
+
+class ItemSearchResponse(BaseModel):
+    """Search results for live autocomplete in Similar Movies."""
+
+    query: str
+    total: int = Field(ge=0)
+    items: list[CatalogItem]
+
+
+class UserProfileResponse(BaseModel):
+    """Lightweight user demographics and seen-history preview."""
+
+    user_id: int
+    known: bool
+    age: int | None = None
+    gender: str | None = None
+    occupation: str | None = None
+    seen_count: int = Field(ge=0)
+    sample_seen: list[CatalogItem]
+
+
+class InteractionActivity(BaseModel):
+    """Recent online interaction row formatted for the Activity tab."""
+
+    id: int
+    user_id: int
+    item_id: int
+    item_title: str
+    event_type: str
+    rating: float | None = None
+    created_at: str
+
+
+class RecommendationActivity(BaseModel):
+    """Recent served recommendation row formatted for the Activity tab."""
+
+    id: int
+    user_id: int
+    k: int
+    strategy: str
+    cold_start: bool
+    item_count: int
+    latency_ms: float
+    created_at: str
+
+
+class ActivityResponse(BaseModel):
+    """Combined SQLite activity feed for the UI."""
+
+    interactions: list[InteractionActivity]
+    recommendations: list[RecommendationActivity]

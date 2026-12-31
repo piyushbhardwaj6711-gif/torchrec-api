@@ -90,11 +90,12 @@ python -m src.train
 python -m src.benchmark
 ```
 
-### 5. Start the FastAPI server
+### 5. Start the FastAPI server & interactive Web UI
 ```bash
 uvicorn src.api:app --host 127.0.0.1 --port 8000
 ```
-Open `http://127.0.0.1:8000/docs` for interactive Swagger UI.
+- **Interactive UI (`torchrec Studio`):** `http://127.0.0.1:8000/` (For You, Similar Movies autocomplete, Cold-Start Lab, live Benchmark & Training Curve SVG charts, SQLite Activity Trail — 100% local, zero npm/CDNs)
+- **Swagger OpenAPI Docs:** `http://127.0.0.1:8000/docs`
 
 ### 6. Lint, test, and Docker
 ```bash
