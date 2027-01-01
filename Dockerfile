@@ -19,6 +19,7 @@ COPY reports ./reports
 COPY pyproject.toml ./
 
 RUN mkdir -p /app/artifacts /app/reports
+RUN python data/fetch_movielens.py && python -m src.train
 
 EXPOSE 8000
 
